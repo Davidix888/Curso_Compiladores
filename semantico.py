@@ -39,6 +39,16 @@ class AnalizadorSemantico:
     def es_tipo_numerico(self, tipo):
         return tipo in {"int", "float"}
 
+    def puede_convertirse(self, tipo_origen, tipo_destino):
+        if tipo_origen == tipo_destino:
+            return True
+        return tipo_origen == "int" and tipo_destino == "float"
+
+    def tipo_resultante_numerico(self, tipo_izquierda, tipo_derecha):
+        if "float" in {tipo_izquierda, tipo_derecha}:
+            return "float"
+        return "int"
+
     def registrar_funcion(self, funcion):
         nombre = valor_token(funcion.nombre)
         if nombre in self.funciones:
@@ -78,7 +88,7 @@ class AnalizadorSemantico:
         if nodo.tipo is not None:
             tipo_declarado = valor_token(nodo.tipo)
             tipo_expresion = valor_token(nodo.tipo) if nodo.expresion is None else self.analizar(nodo.expresion)
-            if tipo_declarado != tipo_expresion:
+            if not self.puede_convertirse(tipo_expresion, tipo_declarado):
                 raise Exception(
                     f"Error semantico: la variable {nombre} esperaba {tipo_declarado} "
                     f"pero recibio {tipo_expresion}."
@@ -88,7 +98,7 @@ class AnalizadorSemantico:
 
         tipo_variable = self.obtener_tipo_variable(nombre)
         tipo_expresion = self.analizar(nodo.expresion)
-        if tipo_variable != tipo_expresion:
+        if not self.puede_convertirse(tipo_expresion, tipo_variable):
             raise Exception(
                 f"Error semantico: no se puede asignar {tipo_expresion} a {nombre} "
                 f"porque fue declarado como {tipo_variable}."
@@ -100,19 +110,13 @@ class AnalizadorSemantico:
         tipo_derecha = self.analizar(nodo.derecha)
         operador = valor_token(nodo.operador)
 
-        if tipo_izquierda != tipo_derecha:
-            raise Exception(
-                f"Error semantico: operacion entre tipos incompatibles "
-                f"({tipo_izquierda}) y ({tipo_derecha})."
-            )
-
-        if not self.es_tipo_numerico(tipo_izquierda):
+        if not self.es_tipo_numerico(tipo_izquierda) or not self.es_tipo_numerico(tipo_derecha):
             raise Exception(f"Error semantico: el operador {operador} requiere tipos numericos.")
 
         if operador in lexico.OPERADORES_RELACIONALES:
             return "int"
 
-        return tipo_izquierda
+        return self.tipo_resultante_numerico(tipo_izquierda, tipo_derecha)
 
     def visitar_NodoNumero(self, nodo):
         return "float" if "." in str(valor_token(nodo.valor)) else "int"
@@ -124,7 +128,7 @@ class AnalizadorSemantico:
         tipo_retorno = self.analizar(nodo.expresion)
         if self.tipo_retorno_actual == "void":
             raise Exception("Error semantico: una funcion void no puede retornar un valor.")
-        if tipo_retorno != self.tipo_retorno_actual:
+        if not self.puede_convertirse(tipo_retorno, self.tipo_retorno_actual):
             raise Exception(
                 f"Error semantico: la funcion debe retornar {self.tipo_retorno_actual} "
                 f"pero retorna {tipo_retorno}."
@@ -146,7 +150,7 @@ class AnalizadorSemantico:
 
         for indice, (argumento, tipo_esperado) in enumerate(zip(nodo.argumentos, tipos_parametros), start=1):
             tipo_argumento = self.analizar(argumento)
-            if tipo_argumento != tipo_esperado:
+            if not self.puede_convertirse(tipo_argumento, tipo_esperado):
                 raise Exception(
                     f"Error semantico: el argumento {indice} de {nodo.nombre_funcion} "
                     f"debe ser {tipo_esperado} pero es {tipo_argumento}."

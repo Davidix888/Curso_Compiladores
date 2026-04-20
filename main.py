@@ -122,6 +122,11 @@ def imprimir_ast(nodo):
 
 
 def compilar(programa, nombre_salida="ejasmcompiladores"):
+    if usa_coma_flotante(programa):
+        raise NotImplementedError(
+            "La compilacion a ensamblador aun no soporta operaciones aritmeticas con coma flotante."
+        )
+
     nasm = shutil.which("nasm")
     gcc = shutil.which("gcc")
     if nasm is None or gcc is None:
@@ -137,6 +142,45 @@ def compilar(programa, nombre_salida="ejasmcompiladores"):
     subprocess.run([nasm, "-f", "elf32", str(archivo_asm), "-o", str(archivo_obj)], check=True)
     subprocess.run([gcc, "-m32", str(archivo_obj), "-o", str(archivo_binario)], check=True)
     return archivo_binario
+
+
+def usa_coma_flotante(nodo):
+    if isinstance(nodo, lexico.NodoNumero):
+        return "." in str(lexico.valor_token(nodo.valor))
+    if isinstance(nodo, lexico.NodoAsignacion):
+        return nodo.tipo == "float" or (nodo.expresion is not None and usa_coma_flotante(nodo.expresion))
+    if isinstance(nodo, lexico.NodoOperacion):
+        return usa_coma_flotante(nodo.izquierda) or usa_coma_flotante(nodo.derecha)
+    if isinstance(nodo, lexico.NodoRetorno):
+        return usa_coma_flotante(nodo.expresion)
+    if isinstance(nodo, lexico.NodoPrint):
+        return nodo.expresion is not None and usa_coma_flotante(nodo.expresion)
+    if isinstance(nodo, lexico.NodoLlamadaFuncion):
+        return any(usa_coma_flotante(argumento) for argumento in nodo.argumentos)
+    if isinstance(nodo, lexico.NodoLlamadaInstruccion):
+        return usa_coma_flotante(nodo.llamada)
+    if isinstance(nodo, lexico.NodoIf):
+        return (
+            usa_coma_flotante(nodo.condicion)
+            or any(usa_coma_flotante(instruccion) for instruccion in nodo.cuerpo_then)
+            or any(usa_coma_flotante(instruccion) for instruccion in nodo.cuerpo_else)
+        )
+    if isinstance(nodo, lexico.NodoWhile):
+        return usa_coma_flotante(nodo.condicion) or any(usa_coma_flotante(instruccion) for instruccion in nodo.cuerpo)
+    if isinstance(nodo, lexico.NodoFor):
+        return any(
+            parte is not None and usa_coma_flotante(parte)
+            for parte in (nodo.inicializacion, nodo.condicion, nodo.actualizacion)
+        ) or any(usa_coma_flotante(instruccion) for instruccion in nodo.cuerpo)
+    if isinstance(nodo, lexico.NodoFuncion):
+        return (
+            lexico.valor_token(nodo.tipo) == "float"
+            or any(lexico.valor_token(parametro.tipo) == "float" for parametro in nodo.parametros)
+            or any(usa_coma_flotante(instruccion) for instruccion in nodo.cuerpo)
+        )
+    if isinstance(nodo, lexico.NodoPrograma):
+        return any(usa_coma_flotante(funcion) for funcion in nodo.funciones + [nodo.main])
+    return False
 
 
 def ejecutar_demo():
