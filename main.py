@@ -121,6 +121,12 @@ def imprimir_ast(nodo):
     return {}
 
 
+def imprimir_tabla_simbolos(reporte):
+    return {
+        "tabla_simbolos": reporte,
+    }
+
+
 def compilar(programa, nombre_salida="ejasmcompiladores"):
     if usa_coma_flotante(programa):
         raise NotImplementedError(
@@ -206,6 +212,9 @@ def ejecutar_demo():
 
     print("\nAST generado:")
     print(json.dumps(imprimir_ast(arbol_ast), indent=4))
+
+    print("\nTabla de simbolos:")
+    print(json.dumps(imprimir_tabla_simbolos(analizador_semantico.reporte_tabla_simbolos()), indent=4))
 
     print("\nTraduccion a Python:")
     print(arbol_ast.traducirPy())
